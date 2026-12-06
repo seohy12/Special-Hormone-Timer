@@ -2,8 +2,6 @@ import React, { useState } from 'react';
 import { 
   Plus, 
   Pencil, 
-  Trash2, 
-  Globe, 
   ShieldCheck, 
   AlertTriangle,
   X 
@@ -17,6 +15,7 @@ interface Props {
   onAddSite: (site: Omit<AllowedSite, 'id'>) => void;
   onUpdateSite: (id: string, site: Omit<AllowedSite, 'id'>) => void;
   onDeleteSite: (id: string) => void;
+  onReorderSites: (sites: AllowedSite[]) => void;
   theme: ThemeConfig;
   onBlockedAttempt: (url: string, reason: string) => void;
   layoutOrientation?: 'vertical' | 'horizontal';
@@ -27,6 +26,7 @@ export const SiteLauncherDock: React.FC<Props> = ({
   onAddSite,
   onUpdateSite,
   onDeleteSite,
+  onReorderSites,
   theme,
   onBlockedAttempt,
   layoutOrientation = 'vertical'
@@ -36,6 +36,9 @@ export const SiteLauncherDock: React.FC<Props> = ({
   const [newSiteName, setNewSiteName] = useState('');
   const [newSiteUrl, setNewSiteUrl] = useState('');
   const [validationError, setValidationError] = useState<string | null>(null);
+  const [fallbackIconKeys, setFallbackIconKeys] = useState<Record<string, boolean>>({});
+  const [draggedSiteId, setDraggedSiteId] = useState<string | null>(null);
+  const [dragPreviewSites, setDragPreviewSites] = useState<AllowedSite[] | null>(null);
 
   // Helper to open site directly in a dedicated window
   const openDedicatedWindow = (url: string) => {
@@ -104,6 +107,51 @@ export const SiteLauncherDock: React.FC<Props> = ({
     closeModal();
   };
 
+  const displayedSites = dragPreviewSites ?? allowedSites;
+
+  const getInitialLetter = (name: string) => {
+    const trimmed = name.trim();
+    if (!trimmed) return '?';
+    return Array.from(trimmed)[0].toUpperCase();
+  };
+
+  const handleDragStart = (e: React.DragEvent<HTMLDivElement>, siteId: string) => {
+    setDraggedSiteId(siteId);
+    setDragPreviewSites([...allowedSites]);
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', siteId);
+  };
+
+  const handleDragOver = (e: React.DragEvent<HTMLDivElement>, targetSiteId: string) => {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    if (!draggedSiteId || draggedSiteId === targetSiteId) return;
+
+    setDragPreviewSites((prev) => {
+      const current = prev ?? [...allowedSites];
+      const fromIndex = current.findIndex((s) => s.id === draggedSiteId);
+      const toIndex = current.findIndex((s) => s.id === targetSiteId);
+      if (fromIndex === -1 || toIndex === -1 || fromIndex === toIndex) return prev;
+      const next = [...current];
+      const [moved] = next.splice(fromIndex, 1);
+      next.splice(toIndex, 0, moved);
+      return next;
+    });
+  };
+
+  const commitDragOrder = () => {
+    if (dragPreviewSites) {
+      const changed =
+        dragPreviewSites.length === allowedSites.length &&
+        dragPreviewSites.some((s, idx) => s.id !== allowedSites[idx]?.id);
+      if (changed) {
+        onReorderSites(dragPreviewSites);
+      }
+    }
+    setDraggedSiteId(null);
+    setDragPreviewSites(null);
+  };
+
   return (
     <>
       <div className={`bg-white rounded-3xl p-4 border border-black/10 shadow-sm flex ${layoutOrientation === 'vertical' ? 'flex-col items-center gap-3 w-20' : 'items-center gap-3 flex-wrap'}`}>
@@ -127,58 +175,96 @@ export const SiteLauncherDock: React.FC<Props> = ({
 
         {/* Sites Icons List */}
         <div className={`flex ${layoutOrientation === 'vertical' ? 'flex-col items-center gap-3' : 'items-center gap-3 flex-wrap'}`}>
-          {allowedSites.map((site) => {
+          {displayedSites.map((site) => {
             const fav = getFaviconUrl(site.domain);
+            const favKey = `${site.id}:${site.domain}`;
+            const useInitialFallback = !!fallbackIconKeys[favKey];
+            const isDragging = draggedSiteId === site.id;
 
             return (
-              <div key={site.id} className="relative group">
+              <div
+                key={site.id}
+                draggable
+                onDragStart={(e) => handleDragStart(e, site.id)}
+                onDragOver={(e) => handleDragOver(e, site.id)}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  commitDragOrder();
+                }}
+                onDragEnd={commitDragOrder}
+                className={`relative group transition-all ${isDragging ? 'opacity-40 scale-95' : ''}`}
+              >
                 <button
                   onClick={() => openDedicatedWindow(site.url)}
-                  className="w-12 h-12 rounded-2xl bg-neutral-50 hover:bg-neutral-100 border border-neutral-200/80 hover:border-neutral-400 p-2 flex items-center justify-center transition-all shadow-xs hover:shadow-md hover:scale-105 active:scale-95 group/btn"
+                  className="w-12 h-12 rounded-2xl bg-neutral-50 hover:bg-neutral-100 border border-neutral-200/80 hover:border-neutral-400 p-2 flex items-center justify-center transition-all shadow-xs hover:shadow-md hover:scale-105 active:scale-95 cursor-grab active:cursor-grabbing group/btn"
                   title={`${site.name} (${site.domain})`}
                 >
-                  <img
-                    src={fav}
-                    alt={site.name}
-                    className="w-6 h-6 object-contain rounded-xs"
-                    onError={(e) => {
-                      (e.target as HTMLElement).style.display = 'none';
-                    }}
-                  />
-                  <Globe size={18} className="text-neutral-400 hidden group-hover/btn:inline" />
+                  {useInitialFallback ? (
+                    <span className="text-base font-extrabold text-neutral-800 select-none leading-none">
+                      {getInitialLetter(site.name)}
+                    </span>
+                  ) : (
+                    <img
+                      src={fav}
+                      alt={site.name}
+                      draggable={false}
+                      className="w-6 h-6 object-contain rounded-xs"
+                      onLoad={(e) => {
+                        const img = e.currentTarget;
+                        if (img.naturalWidth <= 16 && img.naturalHeight <= 16) {
+                          setFallbackIconKeys((prev) => ({ ...prev, [favKey]: true }));
+                        }
+                      }}
+                      onError={() => {
+                        setFallbackIconKeys((prev) => ({ ...prev, [favKey]: true }));
+                      }}
+                    />
+                  )}
                 </button>
 
                 {/* Edit button on hover (replaces arrow badge) */}
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    openEditModal(site);
-                  }}
-                  className="absolute -bottom-1 -right-1 w-4.5 h-4.5 rounded-full bg-neutral-900 hover:bg-neutral-700 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity shadow-sm"
-                  title="수정"
-                >
-                  <Pencil size={9} strokeWidth={2.5} />
-                </button>
+                {!draggedSiteId && (
+                  <button
+                    type="button"
+                    draggable={false}
+                    onMouseDown={(e) => e.stopPropagation()}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      openEditModal(site);
+                    }}
+                    className="absolute -bottom-1 -right-1 w-4.5 h-4.5 rounded-full bg-neutral-900 hover:bg-neutral-700 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity shadow-sm"
+                    title="수정"
+                  >
+                    <Pencil size={9} strokeWidth={2.5} />
+                  </button>
+                )}
 
                 {/* Delete button on hover */}
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onDeleteSite(site.id);
-                  }}
-                  className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-neutral-800 hover:bg-red-600 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity shadow-sm"
-                  title="삭제"
-                >
-                  <X size={10} strokeWidth={3} />
-                </button>
+                {!draggedSiteId && (
+                  <button
+                    type="button"
+                    draggable={false}
+                    onMouseDown={(e) => e.stopPropagation()}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onDeleteSite(site.id);
+                    }}
+                    className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-neutral-800 hover:bg-red-600 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity shadow-sm"
+                    title="삭제"
+                  >
+                    <X size={10} strokeWidth={3} />
+                  </button>
+                )}
 
                 {/* Floating tooltip with site name */}
-                <div className="absolute left-14 top-1/2 -translate-y-1/2 ml-2 hidden group-hover:block z-50 pointer-events-none">
-                  <div className="bg-neutral-900 text-white text-[11px] font-semibold px-2.5 py-1 rounded-lg whitespace-nowrap shadow-lg">
-                    {site.name}
-                    <span className="block text-[9px] text-neutral-400 font-normal">{site.domain}</span>
+                {!draggedSiteId && (
+                  <div className="absolute left-14 top-1/2 -translate-y-1/2 ml-2 hidden group-hover:block z-50 pointer-events-none">
+                    <div className="bg-neutral-900 text-white text-[11px] font-semibold px-2.5 py-1 rounded-lg whitespace-nowrap shadow-lg">
+                      {site.name}
+                      <span className="block text-[9px] text-neutral-400 font-normal">{site.domain}</span>
+                    </div>
                   </div>
-                </div>
+                )}
               </div>
             );
           })}

@@ -290,180 +290,184 @@ export const PomodoroPanel: React.FC<Props> = ({
         </div>
 
         {/* Two-Column Mini Sections: TODO LIST & REWARD */}
-        <div className="grid grid-cols-1 md:grid-cols-2 md:grid-rows-[auto_1fr_auto] md:grid-flow-col gap-x-5 pt-4 border-t border-black/5">
-          {/* Col 1, Row 1: TO DO LIST Header */}
-          <div className="flex items-center justify-between h-6 mb-3">
-            <h3 className="text-xs font-bold text-neutral-800 uppercase tracking-wider flex items-center gap-1.5">
-              <Check size={14} className="text-neutral-400" />
-              TO DO LIST
-            </h3>
-            <span className="text-[10px] bg-neutral-900 text-white px-2 py-0.5 rounded-full font-bold leading-none">
-              {completedTodosCount}/{todos.length}
-            </span>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-5 items-start pt-4 border-t border-black/5">
+          {/* Left Column: TO DO LIST */}
+          <div>
+            <div className="flex items-center justify-between h-6 mb-3">
+              <h3 className="text-xs font-bold text-neutral-800 uppercase tracking-wider flex items-center gap-1.5">
+                <Check size={14} className="text-neutral-400" />
+                TO DO LIST
+              </h3>
+              <span className="text-[10px] bg-neutral-900 text-white px-2 py-0.5 rounded-full font-bold leading-none">
+                {completedTodosCount}/{todos.length}
+              </span>
+            </div>
+
+            {todos.length > 0 && (
+              <div className="space-y-2 max-h-[180px] overflow-y-auto pr-1 mb-3">
+                {todos.map(todo => {
+                  const isEditing = editingTodoId === todo.id;
+                  return (
+                    <div key={todo.id} className="group bg-[#fafafa] border border-black/5 rounded-xl p-2.5 flex items-center justify-between gap-2 hover:bg-white hover:shadow-xs transition-all">
+                      <div className="flex items-center gap-2 flex-1 overflow-hidden">
+                        <button 
+                          onClick={() => onToggleTodo(todo.id, todo.completed)}
+                          className={`w-4 h-4 rounded-full border flex-shrink-0 flex items-center justify-center transition-all ${
+                            todo.completed ? `${theme.bg} ${theme.border} text-white` : 'border-black/20 text-transparent hover:border-black/40'
+                          }`}
+                        >
+                          <Check size={10} strokeWidth={4} />
+                        </button>
+                        {isEditing ? (
+                          <input
+                            type="text"
+                            autoFocus
+                            value={editingTodoText}
+                            onChange={(e) => setEditingTodoText(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                handleSaveEditTodo(todo.id);
+                              } else if (e.key === 'Escape') {
+                                handleCancelEditTodo();
+                              }
+                            }}
+                            className="w-full bg-white border border-black/20 rounded-lg px-2 py-0.5 text-xs font-medium text-neutral-900 outline-none focus:border-black"
+                          />
+                        ) : (
+                          <span className={`text-xs font-medium truncate ${todo.completed ? 'text-black/30 line-through' : 'text-neutral-800'}`}>
+                            {todo.text}
+                          </span>
+                        )}
+                      </div>
+                      {isEditing ? (
+                        <div className="flex items-center gap-0.5 flex-shrink-0">
+                          <button
+                            onClick={() => handleSaveEditTodo(todo.id)}
+                            className="p-1 text-emerald-600 hover:bg-emerald-50 rounded transition-all"
+                            title="저장"
+                          >
+                            <Check size={12} strokeWidth={2.5} />
+                          </button>
+                          <button
+                            onClick={handleCancelEditTodo}
+                            className="p-1 text-black/30 hover:text-neutral-700 rounded transition-all"
+                            title="취소"
+                          >
+                            <X size={12} />
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-all flex-shrink-0">
+                          <button 
+                            onClick={() => handleStartEditTodo(todo)}
+                            className="p-1 text-black/30 hover:text-neutral-900 transition-all"
+                            title="수정"
+                          >
+                            <Pencil size={12} />
+                          </button>
+                          <button 
+                            onClick={() => onDeleteTodo(todo.id)}
+                            className="p-1 text-black/30 hover:text-red-500 transition-all"
+                            title="삭제"
+                          >
+                            <Trash2 size={12} />
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            <div className="relative">
+              <input 
+                type="text"
+                placeholder="새 할 일 입력"
+                className="block w-full h-7 box-border bg-neutral-50 border border-black/10 rounded-xl pl-3 pr-8 text-xs focus:bg-white focus:border-black outline-none transition-all"
+                value={newTodoText}
+                onChange={e => onNewTodoTextChange(e.target.value)}
+                onKeyDown={e => e.key === 'Enter' && onAddTodo()}
+              />
+              <button 
+                onClick={onAddTodo}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-neutral-900"
+              >
+                <Plus size={14} />
+              </button>
+            </div>
           </div>
 
-          {/* Col 1, Row 2: TO DO LIST Items */}
-          <div className={todos.length > 0 ? 'space-y-2 max-h-[180px] overflow-y-auto pr-1 mb-3' : ''}>
-            {todos.map(todo => {
-              const isEditing = editingTodoId === todo.id;
-              return (
-                <div key={todo.id} className="group bg-[#fafafa] border border-black/5 rounded-xl p-2.5 flex items-center justify-between gap-2 hover:bg-white hover:shadow-xs transition-all">
-                  <div className="flex items-center gap-2 flex-1 overflow-hidden">
-                    <button 
-                      onClick={() => onToggleTodo(todo.id, todo.completed)}
-                      className={`w-4 h-4 rounded-full border flex-shrink-0 flex items-center justify-center transition-all ${
-                        todo.completed ? `${theme.bg} ${theme.border} text-white` : 'border-black/20 text-transparent hover:border-black/40'
+          {/* Right Column: REWARD */}
+          <div>
+            <div className="flex items-center justify-between h-6 mb-3">
+              <h3 className="text-xs font-bold text-neutral-800 uppercase tracking-wider flex items-center gap-1.5">
+                <Gift size={14} className="text-neutral-400" />
+                REWARD (보상)
+              </h3>
+            </div>
+
+            {rewards.length > 0 && (
+              <div className="space-y-2 max-h-[180px] overflow-y-auto pr-1 mb-3">
+                {rewards.map((reward, index) => {
+                  const isLocked = index >= completedTodosCount;
+                  return (
+                    <div 
+                      key={reward.id} 
+                      style={!isLocked ? (
+                        theme.id === 'black'
+                          ? { backgroundColor: '#f9f9f9', borderColor: '#00000025' }
+                          : { backgroundColor: `${theme.color}20`, borderColor: `${theme.color}70` }
+                      ) : undefined}
+                      className={`relative group border rounded-xl p-2.5 transition-all flex items-center justify-between ${
+                        isLocked 
+                          ? 'bg-neutral-100/70 border-dashed border-neutral-300 opacity-60' 
+                          : 'shadow-xs'
                       }`}
                     >
-                      <Check size={10} strokeWidth={4} />
-                    </button>
-                    {isEditing ? (
-                      <input
-                        type="text"
-                        autoFocus
-                        value={editingTodoText}
-                        onChange={(e) => setEditingTodoText(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') {
-                            handleSaveEditTodo(todo.id);
-                          } else if (e.key === 'Escape') {
-                            handleCancelEditTodo();
-                          }
-                        }}
-                        className="w-full bg-white border border-black/20 rounded-lg px-2 py-0.5 text-xs font-medium text-neutral-900 outline-none focus:border-black"
-                      />
-                    ) : (
-                      <span className={`text-xs font-medium truncate ${todo.completed ? 'text-black/30 line-through' : 'text-neutral-800'}`}>
-                        {todo.text}
-                      </span>
-                    )}
-                  </div>
-                  {isEditing ? (
-                    <div className="flex items-center gap-0.5 flex-shrink-0">
-                      <button
-                        onClick={() => handleSaveEditTodo(todo.id)}
-                        className="p-1 text-emerald-600 hover:bg-emerald-50 rounded transition-all"
-                        title="저장"
-                      >
-                        <Check size={12} strokeWidth={2.5} />
-                      </button>
-                      <button
-                        onClick={handleCancelEditTodo}
-                        className="p-1 text-black/30 hover:text-neutral-700 rounded transition-all"
-                        title="취소"
-                      >
-                        <X size={12} />
-                      </button>
+                      <div className="flex items-center gap-2 flex-1 overflow-hidden">
+                        <div className={`w-5 h-5 rounded-md flex items-center justify-center flex-shrink-0 ${
+                          isLocked 
+                            ? 'text-neutral-400' 
+                            : theme.id === 'black' ? 'text-black' : theme.text
+                        }`}>
+                          {isLocked ? <Lock size={12} /> : <Sparkles size={13} />}
+                        </div>
+                        <span className={`text-xs font-bold truncate ${isLocked ? 'text-neutral-400' : 'text-neutral-900'}`}>
+                          {isLocked ? `목표 ${index + 1}개 완료 시 잠금해제` : reward.text}
+                        </span>
+                      </div>
+
+                      {!isLocked && (
+                        <button 
+                          onClick={() => onDeleteReward(reward.id)}
+                          className="opacity-0 group-hover:opacity-100 p-1 text-black/30 hover:text-red-500 transition-all"
+                        >
+                          <Trash2 size={12} />
+                        </button>
+                      )}
                     </div>
-                  ) : (
-                    <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-all flex-shrink-0">
-                      <button 
-                        onClick={() => handleStartEditTodo(todo)}
-                        className="p-1 text-black/30 hover:text-neutral-900 transition-all"
-                        title="수정"
-                      >
-                        <Pencil size={12} />
-                      </button>
-                      <button 
-                        onClick={() => onDeleteTodo(todo.id)}
-                        className="p-1 text-black/30 hover:text-red-500 transition-all"
-                        title="삭제"
-                      >
-                        <Trash2 size={12} />
-                      </button>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
+                  );
+                })}
+              </div>
+            )}
 
-          {/* Col 1, Row 3: TO DO LIST Input */}
-          <div className="relative self-end">
-            <input 
-              type="text"
-              placeholder="새 할 일 입력"
-              className="block w-full h-7 box-border bg-neutral-50 border border-black/10 rounded-xl pl-3 pr-8 text-xs focus:bg-white focus:border-black outline-none transition-all"
-              value={newTodoText}
-              onChange={e => onNewTodoTextChange(e.target.value)}
-              onKeyDown={e => e.key === 'Enter' && onAddTodo()}
-            />
-            <button 
-              onClick={onAddTodo}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-neutral-900"
-            >
-              <Plus size={14} />
-            </button>
-          </div>
-
-          {/* Col 2, Row 1: REWARD Header */}
-          <div className="flex items-center justify-between h-6 mb-3 mt-5 md:mt-0">
-            <h3 className="text-xs font-bold text-neutral-800 uppercase tracking-wider flex items-center gap-1.5">
-              <Gift size={14} className="text-neutral-400" />
-              REWARD (보상)
-            </h3>
-          </div>
-
-          {/* Col 2, Row 2: REWARD Items */}
-          <div className={rewards.length > 0 ? 'space-y-2 max-h-[180px] overflow-y-auto pr-1 mb-3' : ''}>
-            {rewards.map((reward, index) => {
-              const isLocked = index >= completedTodosCount;
-              return (
-                <div 
-                  key={reward.id} 
-                  style={!isLocked ? (
-                    theme.id === 'black'
-                      ? { backgroundColor: '#f9f9f9', borderColor: '#00000025' }
-                      : { backgroundColor: `${theme.color}20`, borderColor: `${theme.color}70` }
-                  ) : undefined}
-                  className={`relative group border rounded-xl p-2.5 transition-all flex items-center justify-between ${
-                    isLocked 
-                      ? 'bg-neutral-100/70 border-dashed border-neutral-300 opacity-60' 
-                      : 'shadow-xs'
-                  }`}
-                >
-                  <div className="flex items-center gap-2 flex-1 overflow-hidden">
-                    <div className={`w-5 h-5 rounded-md flex items-center justify-center flex-shrink-0 ${
-                      isLocked 
-                        ? 'text-neutral-400' 
-                        : theme.id === 'black' ? 'text-black' : theme.text
-                    }`}>
-                      {isLocked ? <Lock size={12} /> : <Sparkles size={13} />}
-                    </div>
-                    <span className={`text-xs font-bold truncate ${isLocked ? 'text-neutral-400' : 'text-neutral-900'}`}>
-                      {isLocked ? `목표 ${index + 1}개 완료 시 잠금해제` : reward.text}
-                    </span>
-                  </div>
-
-                  {!isLocked && (
-                    <button 
-                      onClick={() => onDeleteReward(reward.id)}
-                      className="opacity-0 group-hover:opacity-100 p-1 text-black/30 hover:text-red-500 transition-all"
-                    >
-                      <Trash2 size={12} />
-                    </button>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-
-          {/* Col 2, Row 3: REWARD Input */}
-          <div className="relative self-end">
-            <input 
-              type="text"
-              placeholder="나에게 줄 보상"
-              className="block w-full h-7 box-border bg-neutral-50 border border-black/10 rounded-xl pl-3 pr-8 text-xs focus:bg-white focus:border-black outline-none transition-all"
-              value={newRewardText}
-              onChange={e => onNewRewardTextChange(e.target.value)}
-              onKeyDown={e => e.key === 'Enter' && onAddReward()}
-            />
-            <button 
-              onClick={onAddReward}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-neutral-900"
-            >
-              <Plus size={14} />
-            </button>
+            <div className="relative">
+              <input 
+                type="text"
+                placeholder="나에게 줄 보상"
+                className="block w-full h-7 box-border bg-neutral-50 border border-black/10 rounded-xl pl-3 pr-8 text-xs focus:bg-white focus:border-black outline-none transition-all"
+                value={newRewardText}
+                onChange={e => onNewRewardTextChange(e.target.value)}
+                onKeyDown={e => e.key === 'Enter' && onAddReward()}
+              />
+              <button 
+                onClick={onAddReward}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-neutral-900"
+              >
+                <Plus size={14} />
+              </button>
+            </div>
           </div>
         </div>
       </div>

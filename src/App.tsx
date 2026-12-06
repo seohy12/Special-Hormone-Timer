@@ -255,12 +255,22 @@ export default function App() {
     }
   };
 
+  const parseLocalDate = (dateStr: string) => {
+    const parts = dateStr.split('-').map(Number);
+    if (parts.length === 3 && parts.every(n => !Number.isNaN(n))) {
+      return new Date(parts[0], parts[1] - 1, parts[2]);
+    }
+    const fallback = new Date(dateStr);
+    fallback.setHours(0, 0, 0, 0);
+    return fallback;
+  };
+
   const getDDayInfo = (targetDateStr: string) => {
     if (!targetDateStr) return null;
     const today = new Date();
     today.setHours(0, 0, 0, 0);
-    const target = new Date(targetDateStr);
-    target.setHours(0, 0, 0, 0);
+    const target = parseLocalDate(targetDateStr);
+    if (Number.isNaN(target.getTime())) return null;
     const diffDays = Math.round((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
     if (diffDays < 0) return null; // Never display D+1, D+2 etc.!
     let label = '';
@@ -269,17 +279,17 @@ export default function App() {
     return { label, diffDays };
   };
 
-  // --- D-Day Celebration State & Effect (디데이 지난 최초 접속 시 '축하합니다!' 5초 표시 후 디데이 완전 초기화) ---
+  // --- D-Day Celebration State & Effect (디데이 지난 최초 접속 시 축하 표시 후 디데이 완전 초기화) ---
   const [showCelebration, setShowCelebration] = useState(false);
   const [celebratedTargetTitle, setCelebratedTargetTitle] = useState('');
 
   useEffect(() => {
-    if (!dday.enabled || !dday.date) return;
+    if (!isAuthReady || !dday.enabled || !dday.date) return;
 
     const today = new Date();
     today.setHours(0, 0, 0, 0);
-    const target = new Date(dday.date);
-    target.setHours(0, 0, 0, 0);
+    const target = parseLocalDate(dday.date);
+    if (Number.isNaN(target.getTime())) return;
     const diffDays = Math.round((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
 
     // If D-Day has passed (diffDays < 0):
@@ -292,30 +302,22 @@ export default function App() {
       // Clear D-Day from state and storage
       const clearedDday: DDayConfig = { title: '', date: '', enabled: false };
       setDday(clearedDday);
+      localStorage.removeItem('pomodoro_dday');
       if (user) {
         setDoc(doc(db, 'user_settings', user.uid), {
           uid: user.uid,
           dday: clearedDday,
           updatedAt: Timestamp.now()
         }, { merge: true }).catch((err) => console.error('Error clearing expired D-Day:', err));
-      } else {
-        localStorage.removeItem('pomodoro_dday');
       }
 
       if (!alreadyCelebrated) {
         setCelebratedTargetTitle(passedTitle);
         setShowCelebration(true);
         localStorage.setItem(storageKey, 'true');
-
-        // Automatically disappear after 5 seconds
-        const timer = setTimeout(() => {
-          setShowCelebration(false);
-        }, 5000);
-
-        return () => clearTimeout(timer);
       }
     }
-  }, [dday.enabled, dday.date, dday.title, user]);
+  }, [isAuthReady, dday.enabled, dday.date, dday.title, user]);
 
   // Trigger celebration confetti burst when '축하합니다!' overlay appears
   useEffect(() => {
@@ -578,6 +580,14 @@ export default function App() {
         id: doc.id,
         ...doc.data()
       } as AllowedSite));
+      customSites.sort((a, b) => {
+        const orderA = typeof a.order === 'number' ? a.order : Number.MAX_SAFE_INTEGER;
+        const orderB = typeof b.order === 'number' ? b.order : Number.MAX_SAFE_INTEGER;
+        if (orderA !== orderB) return orderA - orderB;
+        const timeA = (a.createdAt as any)?.seconds ? (a.createdAt as any).seconds : 0;
+        const timeB = (b.createdAt as any)?.seconds ? (b.createdAt as any).seconds : 0;
+        return timeA - timeB;
+      });
       setAllowedSites(customSites);
     }, (err) => console.error('Error syncing allowed sites:', err));
 
@@ -962,10 +972,12 @@ export default function App() {
 
   // --- Allowed Sites (User-Added Only) Handlers ---
   const handleAddAllowedSite = async (newSiteData: Omit<AllowedSite, 'id'>) => {
+    const nextOrder = allowedSites.length;
     if (user) {
       try {
         await addDoc(collection(db, 'allowed_sites'), {
           ...newSiteData,
+          order: nextOrder,
           uid: user.uid,
           createdAt: Timestamp.now()
         });
@@ -976,6 +988,7 @@ export default function App() {
       const newSite: AllowedSite = {
         id: 'site-' + Date.now(),
         ...newSiteData,
+        order: nextOrder,
         createdAt: new Date().toISOString()
       };
       const updated = [...allowedSites, newSite];
@@ -1013,6 +1026,28 @@ export default function App() {
       const updated = allowedSites.filter(s => s.id !== id);
       setAllowedSites(updated);
       localStorage.setItem('workspace_allowed_sites', JSON.stringify(updated));
+    }
+  };
+
+  const handleReorderAllowedSites = async (reorderedSites: AllowedSite[]) => {
+    const withOrder = reorderedSites.map((site, idx) => ({
+      ...site,
+      order: idx
+    }));
+    setAllowedSites(withOrder);
+
+    if (user) {
+      try {
+        await Promise.all(
+          withOrder.map((site, idx) =>
+            updateDoc(doc(db, 'allowed_sites', site.id), { order: idx })
+          )
+        );
+      } catch (e) {
+        console.error('Error reordering allowed sites in Firestore:', e);
+      }
+    } else {
+      localStorage.setItem('workspace_allowed_sites', JSON.stringify(withOrder));
     }
   };
 
@@ -1253,6 +1288,7 @@ export default function App() {
               onAddSite={handleAddAllowedSite}
               onUpdateSite={handleUpdateAllowedSite}
               onDeleteSite={handleDeleteAllowedSite}
+              onReorderSites={handleReorderAllowedSites}
               theme={theme}
               onBlockedAttempt={handleBlockedAttempt}
               layoutOrientation="vertical"
@@ -1405,7 +1441,7 @@ export default function App() {
         )}
       </AnimatePresence>
 
-      {/* D-Day Passed Celebration Overlay (최초 접속 시 크게 뜨고 5초 후 자동 종료) */}
+      {/* D-Day Passed Celebration Overlay */}
       <AnimatePresence>
         {showCelebration && (
           <motion.div
@@ -1462,22 +1498,8 @@ export default function App() {
               <p className="text-base font-semibold text-neutral-700 mb-2">
                 {celebratedTargetTitle || dday.title ? `"${celebratedTargetTitle || dday.title}" 목표일이 완료되었습니다!` : '설정하신 목표 디데이에 도달했습니다!'}
               </p>
-              <p className="text-xs text-neutral-400 leading-relaxed max-w-xs mx-auto mb-8">
+              <p className="text-xs text-neutral-400 leading-relaxed max-w-xs mx-auto">
                 그동안 쏟은 집중과 노력이 값진 결실을 맺었습니다. 새로운 목표를 향해 힘차게 나아가세요!
-              </p>
-
-              {/* 5-second indicator bar */}
-              <div className="w-full bg-neutral-100 h-1.5 rounded-full overflow-hidden mb-3">
-                <motion.div
-                  initial={{ width: '100%' }}
-                  animate={{ width: '0%' }}
-                  transition={{ duration: 5, ease: 'linear' }}
-                  className="h-full rounded-full"
-                  style={{ backgroundColor: theme.color }}
-                />
-              </div>
-              <p className="text-[11px] font-medium text-neutral-400">
-                5초 후 자동으로 닫힙니다
               </p>
             </motion.div>
           </motion.div>

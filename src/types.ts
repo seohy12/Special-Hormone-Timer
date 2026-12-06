@@ -37,6 +37,7 @@ export interface AllowedSite {
   url: string;
   domain: string;
   notes?: string;
+  order?: number;
   createdAt?: string;
 }
 
